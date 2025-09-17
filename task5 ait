@@ -1,0 +1,97 @@
+import numpy as np
+
+# Distance matrix between cities
+d = np.array([
+    [0, 10, 12, 11, 14],
+    [10, 0, 13, 15, 8],
+    [12, 13, 0, 9, 14],
+    [11, 15, 9, 0, 16],
+    [14, 8, 14, 16, 0]
+])
+
+iteration = 100
+n_ants = 5
+n_cities = 5
+
+# Parameters
+evaporation = 0.5   # evaporation rate
+alpha = 1           # pheromone importance
+beta = 2            # visibility importance
+
+# Calculate visibility (1/distance), with 0 on diagonal
+visibility = 1 / d
+np.fill_diagonal(visibility, 0)
+
+# Initialize pheromone levels on edges: city-to-city matrix
+pheromone = 0.1 * np.ones((n_cities, n_cities))
+
+# Initialize routes array to store ant paths (n_ants x (n_cities + 1))
+routes = np.zeros((n_ants, n_cities + 1), dtype=int)
+
+best_route = None
+best_cost = float('inf')
+
+for ite in range(iteration):
+    for ant in range(n_ants):
+        visited = [0]  # start from city 0 (indexing cities from 0)
+        routes[ant, 0] = 0  # start city
+
+        for step in range(1, n_cities):
+            current_city = visited[-1]
+
+            # Calculate probabilities for next cities
+            probs = np.zeros(n_cities)
+            for city in range(n_cities):
+                if city not in visited:
+                    pher = pheromone[current_city, city] ** alpha
+                    vis = visibility[current_city, city] ** beta
+                    probs[city] = pher * vis
+
+            # Normalize probabilities
+            if probs.sum() == 0:
+                # If no probabilities (can happen due to rounding), choose randomly from unvisited
+                candidates = list(set(range(n_cities)) - set(visited))
+                next_city = np.random.choice(candidates)
+            else:
+                probs /= probs.sum()
+                next_city = np.random.choice(range(n_cities), p=probs)
+
+            visited.append(next_city)
+            routes[ant, step] = next_city
+
+        # Return to start city to complete tour
+        routes[ant, n_cities] = 0
+
+    # Calculate cost of each ant's route
+    costs = np.zeros(n_ants)
+    for ant in range(n_ants):
+        cost = 0
+        for city_idx in range(n_cities):
+            from_city = routes[ant, city_idx]
+            to_city = routes[ant, city_idx + 1]
+            cost += d[from_city, to_city]
+        costs[ant] = cost
+
+    # Update best route
+    min_cost_idx = np.argmin(costs)
+    if costs[min_cost_idx] < best_cost:
+        best_cost = costs[min_cost_idx]
+        best_route = routes[min_cost_idx].copy()
+
+    # Evaporate pheromone
+    pheromone *= (1 - evaporation)
+
+    # Deposit pheromone proportional to the quality of solution
+    for ant in range(n_ants):
+        for city_idx in range(n_cities):
+            from_city = routes[ant, city_idx]
+            to_city = routes[ant, city_idx + 1]
+            pheromone[from_city, to_city] += 1 / costs[ant]
+            pheromone[to_city, from_city] += 1 / costs[ant]  # symmetric update (undirected graph)
+
+print("Routes of all ants at the end of last iteration:")
+print(routes)
+print()
+print("Best path found:", best_route)
+print("Cost of best path:", int(best_cost))
+
